@@ -48,6 +48,11 @@ def test_chargeable_weight_uses_maximum():
     assert billing.chargeable_weight(7.2, 10, 10, 10) == 8
 
 
+def test_parse_amount_handles_commas_and_spaces():
+    assert billing.parse_amount("Rs 1,250") == 1250
+    assert billing.parse_amount(" 980 ") == 980
+
+
 def test_load_bookings_valid_rejected_and_line_numbers():
     hub, rejected = vps.load_bookings(str(REPO_ROOT / "data" / "bookings.csv"))
 
