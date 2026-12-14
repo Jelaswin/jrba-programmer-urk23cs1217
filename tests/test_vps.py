@@ -60,6 +60,22 @@ def test_discount_percent_includes_slab_boundaries():
     assert billing.discount_percent(20000) == 10
 
 
+def test_add_line_does_not_share_default_list():
+    first = billing.add_line("Parcel VPS1001", 100)
+    second = billing.add_line("Parcel VPS1002", 90)
+
+    assert first == [{"description": "Parcel VPS1001", "amount": 100}]
+    assert second == [{"description": "Parcel VPS1002", "amount": 90}]
+
+    existing = [{"description": "Parcel VPS1000", "amount": 50}]
+    updated = billing.add_line("Parcel VPS1003", 75, existing)
+    assert updated is existing
+    assert existing == [
+        {"description": "Parcel VPS1000", "amount": 50},
+        {"description": "Parcel VPS1003", "amount": 75},
+    ]
+
+
 def test_load_bookings_valid_rejected_and_line_numbers():
     hub, rejected = vps.load_bookings(str(REPO_ROOT / "data" / "bookings.csv"))
 
