@@ -1,0 +1,131 @@
+"""Unit and CLI tests for Task 3 in vps.py."""
+
+import json
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+import vps
+
+
+def test_load_bookings_valid_rejected_and_line_numbers():
+    hub, rejected = vps.load_bookings(str(REPO_ROOT / "data" / "bookings.csv"))
+
+    assert len(hub) == 11
+    assert hub.total_revenue() == 2085
+    assert [row["line"] for row in rejected] == [5, 9, 10, 12, 13, 18, 20]
+
+    p1003 = hub.find("VPS1003")
+    assert p1003 is not None
+    assert p1003.sender == "Arul Pharma"
+
+    p1011 = hub.find("VPS1011")
+    assert p1011 is not None
+    assert p1011.weight_kg == 9.1
+
+    reasons_by_line = {row["line"]: row["reason"] for row in rejected}
+    assert "Invalid weight" in reasons_by_line[5]
+    assert "Duplicate parcel id: VPS1002" == reasons_by_line[9]
+    assert "Weight" in reasons_by_line[10]
+    assert "Unknown service: overnight" == reasons_by_line[12]
+    assert "Invalid parcel id" in reasons_by_line[13]
+    assert "Weight" in reasons_by_line[18]
+    assert "Expected 5 values, got 3" == reasons_by_line[20]
+
+
+def test_summary_command_exact_output(capsys, monkeypatch):
+    monkeypatch.chdir(REPO_ROOT)
+    exit_code = vps.main(["summary", "data/bookings.csv"])
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert captured.err == ""
+    assert captured.out.splitlines() == [
+        "Valid bookings: 11",
+        "Rejected rows: 7",
+        "Total charge: Rs 2085",
+        "By service: express=4, fragile=3, standard=4",
+    ]
+
+
+def test_export_nested_directory_and_json_structure(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(REPO_ROOT)
+    out_file = tmp_path / "out" / "report.json"
+
+    exit_code = vps.main(["export", "data/bookings.csv", str(out_file)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert captured.err == ""
+    assert captured.out.strip() == f"Wrote {out_file} (11 parcels)"
+    assert out_file.exists()
+
+    data = json.loads(out_file.read_text(encoding="utf-8"))
+    assert set(data.keys()) == {"valid_count", "rejected", "total_charge", "parcels"}
+    assert data["valid_count"] == 11
+    assert data["total_charge"] == 2085
+    assert [r["line"] for r in data["rejected"]] == [5, 9, 10, 12, 13, 18, 20]
+    assert len(data["parcels"]) == 11
+    assert data["parcels"][0] == {
+        "parcel_id": "VPS1001",
+        "sender": "Sri Ganesh Stores",
+        "destination": "Madurai",
+        "service": "standard",
+        "weight_kg": 2.5,
+        "charge": 100,
+    }
+    assert data["parcels"][2]["sender"] == "Arul Pharma"
+
+
+def test_export_bare_filename(tmp_path, capsys, monkeypatch):
+    bookings_copy = tmp_path / "bookings.csv"
+    bookings_copy.write_text(
+        (REPO_ROOT / "data" / "bookings.csv").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    exit_code = vps.main(["export", "bookings.csv", "report.json"])
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert captured.out.strip() == "Wrote report.json (11 parcels)"
+    assert (tmp_path / "report.json").exists()
+
+
+def test_route_found_unreachable_and_custom_roads(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(REPO_ROOT)
+
+    assert vps.main(["route", "Tiruchirappalli", "Madurai"]) == 0
+    assert capsys.readouterr().out.strip() == "Tiruchirappalli -> Dindigul -> Madurai (165 km)"
+
+    assert vps.main(["route", "Tiruchirappalli", "Rameswaram"]) == 0
+    assert capsys.readouterr().out.strip() == "No route from Tiruchirappalli to Rameswaram"
+
+    custom_roads = tmp_path / "roads.csv"
+    custom_roads.write_text("from,to,km\nAlpha,Beta,12\nBeta,Gamma,8\n", encoding="utf-8")
+    assert vps.main(["route", "Alpha", "Gamma", "--roads", str(custom_roads)]) == 0
+    assert capsys.readouterr().out.strip() == "Alpha -> Beta -> Gamma (20 km)"
+
+
+def test_missing_files_and_unknown_town_errors(capsys, monkeypatch):
+    monkeypatch.chdir(REPO_ROOT)
+
+    assert vps.main(["summary", "missing.csv"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.strip() == "Error: file not found: missing.csv"
+
+    assert vps.main(["export", "missing.csv", "out.json"]) == 1
+    assert capsys.readouterr().err.strip() == "Error: file not found: missing.csv"
+
+    assert vps.main(["route", "Madurai", "Karur", "--roads", "missing_roads.csv"]) == 1
+    assert capsys.readouterr().err.strip() == "Error: file not found: missing_roads.csv"
+
+    assert vps.main(["route", "Trichy", "Madurai"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.strip() == "Error: Unknown town: Trichy"
