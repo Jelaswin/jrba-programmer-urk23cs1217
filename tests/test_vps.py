@@ -76,6 +76,27 @@ def test_add_line_does_not_share_default_list():
     ]
 
 
+def test_invoice_total_includes_all_lines():
+    assert billing.invoice_total([{"amount": 3000}, {"amount": 2500}]) == {
+        "subtotal": 5500,
+        "discount": 275,
+        "gst": 940,
+        "total": 6165,
+    }
+    assert billing.invoice_total([{"amount": 4000}]) == {
+        "subtotal": 4000,
+        "discount": 0,
+        "gst": 720,
+        "total": 4720,
+    }
+    assert billing.invoice_total([]) == {
+        "subtotal": 0,
+        "discount": 0,
+        "gst": 0,
+        "total": 0,
+    }
+
+
 def test_load_bookings_valid_rejected_and_line_numbers():
     hub, rejected = vps.load_bookings(str(REPO_ROOT / "data" / "bookings.csv"))
 
