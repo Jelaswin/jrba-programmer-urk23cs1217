@@ -1,14 +1,4 @@
-"""Unit and CLI tests for the VPS modules."""
-
-import json
-import sys
-from pathlib import Path
-
 import pytest
-
-REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
 
 import algorithms
 import billing
@@ -35,6 +25,11 @@ def test_summary_command(capsys):
 
 
 # ---- my own tests below ----
+
+import json
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_round_up_kg_values():
@@ -95,6 +90,16 @@ def test_invoice_total_includes_all_lines():
         "gst": 0,
         "total": 0,
     }
+
+
+def test_algorithms_and_models_error_handling():
+    graph = algorithms.build_graph([("Tiruchirappalli", "Madurai", 165)])
+    with pytest.raises(ValueError, match="Unknown town: Trichy"):
+        algorithms.shortest_route(graph, "Trichy", "Madurai")
+
+    parcel = models.make_parcel("VPS1002", "Kaveri Textiles", "Thanjavur", 0.8, "Express")
+    with pytest.raises(models.InvalidStatusError):
+        parcel.mark_returned()
 
 
 def test_load_bookings_valid_rejected_and_line_numbers():
