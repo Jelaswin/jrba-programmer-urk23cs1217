@@ -43,6 +43,11 @@ def test_round_up_kg_values():
     assert billing.round_up_kg(4) == 4
 
 
+def test_chargeable_weight_uses_maximum():
+    assert billing.chargeable_weight(2, 40, 30, 20) == 5
+    assert billing.chargeable_weight(7.2, 10, 10, 10) == 8
+
+
 def test_load_bookings_valid_rejected_and_line_numbers():
     hub, rejected = vps.load_bookings(str(REPO_ROOT / "data" / "bookings.csv"))
 
